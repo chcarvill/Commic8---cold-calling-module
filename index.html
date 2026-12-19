@@ -160,6 +160,18 @@
       .main-content { padding: 16px 14px 40px; }
       .tab { padding: 10px 12px; font-size: 12px; }
     }
+    .offer-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 14px; margin-bottom: 12px; box-shadow: var(--shadow); }
+    .offer-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 10px; }
+    .offer-grid .full { grid-column: 1 / -1; }
+    .offer-lbl { display: block; font-size: 11px; color: var(--text-3); margin: 8px 0 2px; }
+    .offer-card input, .offer-card textarea, .offer-card select { width: 100%; box-sizing: border-box; font-size: 13px; padding: 6px 8px; border: 0.5px solid var(--border-2); border-radius: var(--radius); background: var(--bg); color: var(--text); font-family: inherit; }
+    .offer-card textarea { min-height: 58px; resize: vertical; }
+    .offer-head { display: flex; gap: 8px; align-items: center; }
+    .offer-head input { font-weight: 600; font-size: 14px; }
+    .offer-head select { width: auto; }
+    .offer-note { font-size: 12px; line-height: 1.5; padding: 8px 10px; background: var(--info-bg); color: var(--info-text); border-radius: var(--radius); margin-top: 10px; }
+    .offer-actions { display: flex; gap: 8px; margin-top: 12px; }
+    @media (max-width: 600px) { .offer-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -199,6 +211,9 @@
     <button class="tab" data-tab="setup" onclick="switchTab('setup')">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
       Setup
+    </button>
+    <button class="tab" data-tab="offers" onclick="switchTab('offers')">
+      Offers
     </button>
     <button class="tab" data-tab="prospects" onclick="switchTab('prospects')">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -245,12 +260,20 @@
       <div class="amenities-grid" id="amenities-grid"></div>
     </section>
 
+    <section id="tab-offers" class="tab-panel">
+      <div class="panel-hint">What you're selling. Keep it to a few offers, tag each with the channels you'd pitch it through, and use one as your call pitch.</div>
+      <div class="section-header"><span class="section-title">Your offers</span>
+        <button class="btn-ghost btn-sm" onclick="addOffer()">+ Add offer</button></div>
+      <div id="offers-list"></div>
+    </section>
+
     <section id="tab-prospects" class="tab-panel">
       <div class="panel-hint">Add prospects, mark as washed against ACMA, track status</div>
       <div class="add-prospect-row">
         <input type="text" id="p-name" placeholder="Name" class="field-sm">
         <input type="tel" id="p-number" placeholder="Phone number" class="field-sm">
-        <input type="text" id="p-source" placeholder="Source" class="field-sm">
+        <input type="text" id="p-source" placeholder="Source (e.g. Show - Ep 1)" class="field-sm">
+        <select id="p-offer" class="field-sm"></select>
         <button class="btn-primary" onclick="addProspect()">+ Add</button>
       </div>
       <div class="controls-row">
@@ -261,7 +284,7 @@
       <div id="prospect-empty" class="empty-state">No prospects yet — add your first one above</div>
       <div class="table-wrap">
         <table class="data-table" id="prospect-table" style="display:none">
-          <thead><tr><th>#</th><th>Name</th><th>Number</th><th>Source</th><th>Washed</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>Name</th><th>Number</th><th>Source</th><th>Offer</th><th>Washed</th><th>Status</th><th></th></tr></thead>
           <tbody id="prospect-body"></tbody>
         </table>
       </div>
@@ -416,7 +439,12 @@
 
     function esc(s) { return (s || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
+    var APP_NAME = 'Communic8';
+
     function initAll() {
+      document.title = APP_NAME + ' — Cuban-style Cold Calling';
+      if (!state.offers) state.offers = seedOffers();
+      renderOffers();
       renderWeekCards();
       renderTasks('prep-task-list', state.prepTasks, 'prep');
       renderTasks('setup-task-list', state.setupTasks, 'setup');
@@ -503,13 +531,83 @@
     function addAmenity() { state.amenities.push({ label: 'New amenity', value: '' }); renderAmenities(); }
     function removeAmenity(i) { state.amenities.splice(i, 1); renderAmenities(); }
 
+
+    /* ---------- Offers ---------- */
+    var OFFER_TYPES = { own: 'My own offer', placement: 'Show placement', other: "Another business's offer" };
+    var OFFER_STATUS = ['Draft', 'Pitching', 'Paused', 'Ended'];
+    function blankOffer() {
+      return { name: 'New offer', type: 'own', status: 'Draft', forWho: '', problem: '', benefits: '', cost: '', ask: '', proof: '', objections: '', opening: '', channels: '', business: '', cut: '', counts: '', tracking: '', offLimits: '', validUntil: '' };
+    }
+    function seedOffers() {
+      var show = blankOffer();
+      show.name = 'Be featured on the show'; show.type = 'placement';
+      show.forWho = 'Friendly local businesses with a shopfront or bookings';
+      show.problem = 'Hard to get noticed locally; ads get ignored';
+      show.benefits = 'A short, funny filmed feature\nA clip they can post on their own socials\nA mention in the episode with where to find them';
+      show.cost = 'Free for the first few pilot features';
+      show.ask = 'A 15-minute visit to meet and pick a filming time';
+      show.proof = "We're just launching, so you'd be one of our first features";
+      show.objections = "How many people watch? → We're brand new, so I'll be honest: it's early. That's why it's free and you keep the clip.\nIs it an ad? → It's a comedy segment about you. Anything paid is labelled.\nI'm too busy → About an hour of your day, and I'll work around you.\nWill you make fun of us? → Only me. The joke's always on the host.";
+      show.opening = "Hi, I'm Chris, and I'm making a comedy show about local businesses. I'd love to feature yours.";
+      show.channels = 'Cold outreach, The show';
+      var coach = blankOffer();
+      coach.name = 'Free coaching session'; coach.cost = 'Free, no obligation, over Zoom'; coach.channels = 'Cold outreach';
+      return [show, coach];
+    }
+    function offerOptions(sel) {
+      return '<option value="">— no offer —</option>' + (state.offers || []).map(function(o) {
+        return '<option' + (o.name === sel ? ' selected' : '') + '>' + esc(o.name) + '</option>';
+      }).join('');
+    }
+    function refreshOfferSelect() { var s = document.getElementById('p-offer'); if (s) { var v = s.value; s.innerHTML = offerOptions(v); } }
+    function oField(i, f, label, big, full) {
+      var o = state.offers[i], v = esc(o[f] || '');
+      var inp = big ? '<textarea oninput="editOffer(' + i + ",'" + f + "',this.value)\">" + v + '</textarea>'
+                    : '<input type="' + (f === 'validUntil' ? 'date' : 'text') + '" value="' + v + '" oninput="editOffer(' + i + ",'" + f + "',this.value)\">";
+      return '<div' + (full ? ' class="full"' : '') + '><label class="offer-lbl">' + label + '</label>' + inp + '</div>';
+    }
+    function renderOffers() {
+      var el = document.getElementById('offers-list'); if (!el) return;
+      var offers = state.offers || [];
+      if (!offers.length) { el.innerHTML = '<div class="empty-state">No offers yet — add your first one above</div>'; refreshOfferSelect(); return; }
+      el.innerHTML = offers.map(function(o, i) {
+        var h = '<div class="offer-card"><div class="offer-head">' +
+          '<input type="text" value="' + esc(o.name) + '" oninput="editOffer(' + i + ",'name',this.value);refreshOfferSelect()\">" +
+          '<select onchange="editOffer(' + i + ",'type',this.value);renderOffers()\">" + Object.keys(OFFER_TYPES).map(function(k) { return '<option value="' + k + '"' + (o.type === k ? ' selected' : '') + '>' + OFFER_TYPES[k] + '</option>'; }).join('') + '</select>' +
+          '<select onchange="editOffer(' + i + ",'status',this.value)\">" + OFFER_STATUS.map(function(s) { return '<option' + (o.status === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>' +
+          '<div class="offer-grid">' +
+          oField(i, 'forWho', 'Who it\'s for') + oField(i, 'channels', 'Channels (comma separated)') +
+          oField(i, 'problem', 'Problem it solves', 0, 1) + oField(i, 'benefits', 'What they get (one per line)', 1, 1) +
+          oField(i, 'cost', 'What it costs them') + oField(i, 'ask', 'The ask (one small next step)') +
+          oField(i, 'proof', 'Proof (only what\'s true)', 0, 1) +
+          oField(i, 'objections', 'Objections and replies (one per line: objection → reply)', 1, 1) +
+          oField(i, 'opening', 'Opening line (first 10 seconds)', 1, 1);
+        if (o.type === 'other') h += oField(i, 'business', 'Business and contact') + oField(i, 'cut', 'Your cut and when it\'s paid') + oField(i, 'counts', 'What counts as a sale') + oField(i, 'tracking', 'How it\'s tracked') + oField(i, 'offLimits', 'Off limits (don\'t promise)', 0, 1) + oField(i, 'validUntil', 'Valid until');
+        h += '</div>';
+        if (o.type === 'placement') h += '<div class="offer-note">Paid placements must be labelled on screen and in the caption, e.g. "Paid partnership".</div>';
+        return h + '<div class="offer-actions"><button class="btn-primary btn-sm" onclick="useOfferAsPitch(' + i + ')">Use as my pitch</button><button class="btn-ghost btn-sm" onclick="removeOffer(' + i + ')">Delete</button></div></div>';
+      }).join('');
+      refreshOfferSelect();
+    }
+    function addOffer() { state.offers.push(blankOffer()); renderOffers(); }
+    function editOffer(i, f, v) { state.offers[i][f] = v; }
+    function removeOffer(i) { if (confirm('Delete this offer?')) { state.offers.splice(i, 1); renderOffers(); renderProspects(); } }
+    function useOfferAsPitch(i) {
+      var o = state.offers[i];
+      var ben = (o.benefits || '').split('\n').filter(Boolean).join('; ');
+      state.pitch = [o.opening, ben && ('What you get: ' + ben + '.'), o.ask && ('Next step: ' + o.ask + '.')].filter(Boolean).join('\n\n');
+      var pt = document.getElementById('pitch-text'); if (pt) pt.value = state.pitch;
+      switchTab('prep');
+      var s = document.getElementById('save-status'); s.textContent = 'Pitch set from "' + o.name + '"'; setTimeout(function() { s.textContent = ''; }, 2500);
+    }
+
     function addProspect() {
       var n = document.getElementById('p-name').value.trim();
       var num = document.getElementById('p-number').value.trim();
       var src = document.getElementById('p-source').value.trim();
       if (!n || !num) return;
       if (!state.prospects) state.prospects = [];
-      state.prospects.push({ name: n, number: num, source: src || '—', washed: false, status: 'pending' });
+      state.prospects.push({ name: n, number: num, source: src || '—', washed: false, status: 'pending', offer: (document.getElementById('p-offer') || {}).value || '' });
       document.getElementById('p-name').value = '';
       document.getElementById('p-number').value = '';
       document.getElementById('p-source').value = '';
@@ -529,6 +627,7 @@
           '<td><input type="text" value="' + esc(p.name) + '" oninput="state.prospects[' + i + '].name=this.value"></td>' +
           '<td><input type="tel" value="' + esc(p.number) + '" oninput="state.prospects[' + i + '].number=this.value"></td>' +
           '<td><input type="text" value="' + esc(p.source) + '" oninput="state.prospects[' + i + '].source=this.value"></td>' +
+          '<td><select class="outcome-sel" onchange="state.prospects[' + i + '].offer=this.value">' + offerOptions(p.offer) + '</select></td>' +
           '<td>' + wb + '</td>' +
           '<td><select class="outcome-sel" onchange="state.prospects[' + i + '].status=this.value;renderProspects()">' +
           '<option value="pending"' + (p.status==='pending'?' selected':'') + '>Pending</option>' +
