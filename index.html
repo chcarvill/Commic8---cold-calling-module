@@ -190,6 +190,7 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           Save
         </button>
+        <button class="btn-ghost" id="apps-btn" onclick="c8AppsMenu(this)">Apps ▾</button>
         <button class="btn-ghost" onclick="exportData()">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           Export
@@ -300,6 +301,7 @@
         <input type="number" min="5" max="200" id="num-calls-input" class="field-sm" style="width:64px">
         <button class="btn-ghost btn-sm" onclick="rebuildCalls()">Apply</button>
       </div>
+      <div class="calls-config-row"><button class="btn-ghost btn-sm" onclick="sendTotalsToBoard()">→ Send totals to board Results</button></div>
       <div class="stats-row">
         <div class="stat-card"><div class="stat-num" id="stat-total">0</div><div class="stat-lbl">Calls logged</div></div>
         <div class="stat-card"><div class="stat-num" id="stat-spoke">0</div><div class="stat-lbl">Connected</div></div>
@@ -439,6 +441,77 @@
 
     function esc(s) { return (s || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
+    function c8Link(key) { return localStorage.getItem('communic8_link_' + key) || C8_DEFAULTS[key] || ''; }
+    function c8SetLink(key) {
+      var v = prompt('Paste the web address of your ' + key + ' app (the page you open in the browser):', c8Link(key));
+      if (v !== null) localStorage.setItem('communic8_link_' + key, v.trim());
+    }
+    function c8Open(key, params) {
+      if (!c8Link(key)) c8SetLink(key);
+      if (!c8Link(key)) return;
+      var a = document.createElement('a');
+      a.href = c8Link(key).split('?')[0] + '?' + new URLSearchParams(params).toString();
+      a.target = '_blank'; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }
+    function sendTotalsToBoard() {
+      syncStateFromDOM();
+      var logged = calls.filter(function(x) { return x.outcome !== '—'; }).length;
+      var connected = calls.filter(function(x) { return x.outcome === 'Spoke' || x.outcome === 'NS'; }).length;
+      var ns = calls.filter(function(x) { return x.outcome === 'NS'; }).length;
+      var booked = (state.prospects || []).filter(function(p) { return p.status === 'booked'; }).length;
+      c8Open('board', { c8res: 1, channel: 'Direct outreach — cold', enq: ns, wins: booked, note: 'From Calls: ' + logged + ' logged, ' + connected + ' connected, ' + ns + ' next steps' });
+    }
+    var C8_SELF = 'calls';
+var C8_APPS = [
+      { key: 'board', name: 'Board', desc: 'Plan, focus channels, results' },
+      { key: 'calls', name: 'Calls', desc: 'Offers, prospects, call log' },
+      { key: 'orate', name: 'Orate', desc: 'Speaking practice' },
+      { key: 'mission', name: 'Mission Control', desc: 'Tasks' }
+    ];
+    var C8_DEFAULTS = { mission: 'https://chcarvill.github.io/Mission-Control/' };
+    /* Remember this app's own address, so the other Communic8 apps on this site can find it. */
+    try { localStorage.setItem('communic8_link_' + C8_SELF, location.origin + location.pathname); } catch (e) {}
+    
+    function c8AppsMenu(btn) {
+      var old = document.getElementById('c8-apps-menu');
+      if (old) { old.remove(); return; }
+      var m = document.createElement('div');
+      m.id = 'c8-apps-menu';
+      m.style.cssText = 'position:absolute;z-index:9999;min-width:250px;background:#fff;color:#222;border:1px solid #ccc;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:6px;font:13px system-ui,sans-serif';
+      C8_APPS.forEach(function(app) {
+        var row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:6px;padding:2px';
+        var go = document.createElement('button');
+        go.style.cssText = 'flex:1;text-align:left;background:none;border:none;padding:7px 8px;border-radius:6px;cursor:pointer;font:inherit;color:inherit';
+        var here = app.key === C8_SELF, set = !!c8Link(app.key);
+        go.textContent = app.name + ' — ' + (here ? 'you are here' : set ? app.desc : 'tap to add address');
+        go.style.fontWeight = here ? '600' : '400';
+        go.disabled = here;
+        go.onclick = function() { m.remove(); c8Open(app.key, {}); };
+        var ed = document.createElement('button');
+        ed.textContent = '✎'; ed.title = 'Change the address of ' + app.name;
+        ed.style.cssText = 'background:none;border:none;cursor:pointer;color:#888;padding:6px';
+        ed.onclick = function() { c8SetLink(app.key); m.remove(); };
+        row.appendChild(go); row.appendChild(ed); m.appendChild(row);
+      });
+      var r = btn.getBoundingClientRect();
+      m.style.top = (window.scrollY + r.bottom + 6) + 'px';
+      m.style.right = Math.max(8, document.documentElement.clientWidth - r.right) + 'px';
+      document.body.appendChild(m);
+      setTimeout(function() { document.addEventListener('click', function close(e) { if (!m.contains(e.target) && e.target !== btn) { m.remove(); document.removeEventListener('click', close); } }); }, 0);
+    }
+    
+    /* Receiving an idea from the board: creates a draft offer once. */
+    function receiveFromBoard() {
+      var p = new URLSearchParams(location.search), name = p.get('c8offer');
+      if (!name) return;
+      history.replaceState(null, '', location.pathname);
+      var id = p.get('c8id') || name;
+      var o = (state.offers || []).filter(function(x) { return x.srcId === id; })[0];
+      if (!o) { o = blankOffer(); o.name = name; o.srcId = id; o.problem = p.get('c8note') || ''; state.offers.push(o); renderOffers(); }
+      switchTab('offers');
+    }
     var APP_NAME = 'Communic8';
 
     function initAll() {
@@ -705,9 +778,10 @@
 
     document.addEventListener('DOMContentLoaded', function() {
       var saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) { try { state = JSON.parse(saved); initAll(); return; } catch(e) {} }
+      if (saved) { try { state = JSON.parse(saved); initAll(); receiveFromBoard(); return; } catch(e) {} }
       state = getDefaults();
       initAll();
+      receiveFromBoard();
     });
 
     window.addEventListener('beforeunload', function() {
