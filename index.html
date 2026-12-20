@@ -510,7 +510,7 @@ var C8_APPS = [
       history.replaceState(null, '', location.pathname);
       var id = p.get('c8id') || name;
       var o = (state.offers || []).filter(function(x) { return x.srcId === id; })[0];
-      if (!o) { o = blankOffer(); o.name = name; o.srcId = id; o.problem = p.get('c8note') || ''; state.offers.push(o); renderOffers(); }
+      if (!o) { o = blankOffer(); o.name = name; o.srcId = id; o.problem = p.get('c8note') || ''; o.cost = p.get('c8cost') || ''; o.channels = p.get('c8channels') || ''; state.offers.push(o); renderOffers(); }
       switchTab('offers');
     }
     var APP_NAME = 'Communic8 Calls';
